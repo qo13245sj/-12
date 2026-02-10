@@ -1,0 +1,314 @@
+-- 方法1：直接加载（推荐）
+本地成功，结果=pcall(函数()
+返回载荷串(游戏：HttpGetAsync("https://raw.githubusercontent.com/qo13245sj/-12/6bf229fdfa034184ee66d5fe836f43e1f2dbf237/main.lua"))()
+结束)
+
+如果成功那么
+打印("✅ 脚本加载成功")
+本地车辆系统=结果()
+车辆系统：初始化()
+其他
+warn("❌ 加载失败："..toString(result))
+结束
+-- Roblox载具加速 - 可移动按钮版
+-- 按住屏幕上的正方形按钮持续加速
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+-- ========== 配置参数 ==========
+local CONFIG = {
+    -- 速度设置
+base_SPEED=50，
+Max_SPEED=180，
+    
+-- 加速设置
+boost_INCREMENT=2，--每秒增加的速度
+Max_BOOST_LEVEL=100，--最大加速等级
+boost_DECAY_RATE=5，--松开按钮时每秒衰减
+    
+-- 按钮设置
+button_SIZE=70，--按钮大小(像素)
+button_COLOR=Color3.fromRGB(0，150，255)，
+active_COLOR=Color3.fromRGB(255，100，0)，
+button_Opacity=0.7，
+    
+-- 物理设置
+base_TORQUE=50000，
+boost_TORQUE=75000，
+turn_SPEED=1.5
+}
+
+-- ========== 全局变量 ==========
+本地车辆系统={
+玩家={}，
+DragEnabled=false，
+ButtonDragging=false，
+ButtonPositions={}
+}
+
+-- ========== 初始化函数 ==========
+function VehicleSystem.Init()
+打印("🚗 载具加速系统启动中...")
+    
+-- 玩家加入
+players.PlayerAdded：连接(函数(播放器)
+VehicleSystem.SetupPlayer(播放器)
+结束)
+    
+-- 玩家离开
+播放器。播放器移除：连接(功能(播放器)
+VehicleSystem.CleanupPlayer(播放器)
+结束)
+    
+-- 为已存在的玩家初始化
+对于_，ipairs中的player(players:GetPlayers())do
+VehicleSystem.SetupPlayer(播放器)
+结束
+    
+-- 启动循环
+VehicleSystem.StartUpdateLoop()
+    
+    print("✅ 载具加速系统已启动")
+结束
+
+-- ========== 玩家设置 ==========
+功能车辆系统.SetupPlayer(播放器)
+如果VehicleSystem.Players[player]，则返回结束
+    
+本地状态={
+InVehicle=false，
+        Vehicle = nil,
+        DriveSeat = nil,
+BoostLevel=0，
+IsBoosting=false，
+ButtonPressed=false，
+        ButtonHeldTime = 0,
+        GUI = nil,
+        Connections = {}
+    }
+    
+    VehicleSystem.Players[player] = state
+    
+    -- 角色加载
+    player.CharacterAdded:Connect(function(character)
+        VehicleSystem.CheckVehicle(character, player)
+    end)
+    
+-- 已有角色
+如果播放器.字符，则
+task.wait(1)
+车辆系统.检查车辆(播放器.字符，播放器)
+结束
+    
+--创建GUI(预创建)
+state.GUI=VehicleSystem.CreateBoostButton(播放器)
+结束
+
+-- ========== 创建可移动加速按钮 ==========
+功能车辆系统.CreateBoostButton(播放器)
+本地playerGui=player:WaitForChild("PlayerGui")
+    
+--创建ScreenGui
+本地screenGui=Instance.new("ScreenGui")
+screenGui.Name="车辆助力按钮"
+screenGui.ResetOnSpawn=false
+screenGui.ZIndexBehavior=枚举.ZIndexBehavior.Sibling
+screenGui.Enabled=false
+screenGui.Parent=playerGui
+    
+-- 按钮容器（用于拖动）
+    local buttonContainer = Instance.new("Frame")
+    buttonContainer.Name = "BoostButtonContainer"
+    buttonContainer.Size = UDim2.new(0, CONFIG.BUTTON_SIZE + 20, 0, CONFIG.BUTTON_SIZE + 20)
+    buttonContainer.Position = UDim2.new(0.8, 0, 0.7, 0)  -- 默认位置：右下角
+    buttonContainer.BackgroundTransparency = 1
+    buttonContainer.Parent = screenGui
+    
+    -- 按钮背景（可拖动的区域）
+    local buttonBackground = Instance.new("Frame")
+    buttonBackground.Name = "ButtonBackground"
+    buttonBackground.Size = UDim2.new(1, 0, 1, 0)
+    buttonBackground.Position = UDim2.new(0, 0, 0, 0)
+    buttonBackground.BackgroundTransparency = 1
+    buttonBackground.Parent = buttonContainer
+    
+    -- 可拖动区域
+    local dragFrame = Instance.new("Frame")
+    dragFrame.Name = "DragFrame"
+    dragFrame.Size = UDim2.new(1, 0, 0.2, 0)
+    dragFrame.Position = UDim2.new(0, 0, 0, 0)
+    dragFrame.BackgroundColor3 = Color3.fromRGB(100, 100, 100)
+    dragFrame.BackgroundTransparency = 0.9
+    dragFrame.BorderSizePixel = 0
+    dragFrame.Parent = buttonBackground
+    
+    local dragCorner = Instance.new("UICorner")
+    dragCorner.CornerRadius = UDim.new(0, 8)
+    dragCorner.Parent = dragFrame
+    
+    local dragLabel = Instance.new("TextLabel")
+    dragLabel.Name = "DragLabel"
+    dragLabel.Size = UDim2.new(1, 0, 1, 0)
+    dragLabel.Position = UDim2.new(0, 0, 0, 0)
+    dragLabel.BackgroundTransparency = 1
+    dragLabel.Text = "⬍ 拖动此处"
+    dragLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+    dragLabel.TextSize = 10
+    dragLabel.Font = Enum.Font.Gotham
+    dragLabel.TextXAlignment = Enum.TextXAlignment.Center
+    dragLabel.Parent = dragFrame
+    
+    -- 主按钮（正方形）
+    local boostButton = Instance.new("TextButton")
+    boostButton.Name = "BoostButton"
+    boostButton.Size = UDim2.new(0, CONFIG.BUTTON_SIZE, 0, CONFIG.BUTTON_SIZE)
+    boostButton.Position = UDim2.new(0.5, -CONFIG.BUTTON_SIZE/2, 0.2, 0)
+    boostButton.AnchorPoint = Vector2.new(0.5, 0)
+    boostButton.BackgroundColor3 = CONFIG.BUTTON_COLOR
+    boostButton.BackgroundTransparency = CONFIG.BUTTON_OPACITY
+    boostButton.BorderSizePixel = 0
+    boostButton.Text = "按住加速"
+    boostButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    boostButton.TextSize = 14
+    boostButton.Font = Enum.Font.GothamBold
+    boostButton.AutoButtonColor = false
+    boostButton.Parent = buttonBackground
+    
+    -- 按钮圆角
+    local buttonCorner = Instance.new("UICorner")
+    buttonCorner.CornerRadius = UDim.new(0, 12)
+buttonCorner.Parent=boostButton
+    
+-- 按钮边框
+本地buttonStroke=Instance.new("UIStroke")
+buttonStroke.Color=Color3.fromRGB(255，255，255)
+buttonStroke.Thickness=2.5
+buttonStroke.Parent=boostButton
+    
+-- 按钮发光效果
+本地buttonGlow=Instance.new("UIStroke")
+buttonGlow.Name="ButtonGlow"
+buttonGlow.Color=CONFIG.BUTTON_COLOR
+buttonGlow.Thickness=0
+buttonGlow.Transparency=0.5
+buttonGlow.Parent=boostButton
+    
+-- 进度指示器（圆形）
+本地progressIndicator=Instance.new("Frame")
+progressIndicator.Name="ProgressIndicator"
+progressIndicator.Size=UDim2.new(1，-20，1，-20)
+    progressIndicator.Position = UDim2.new(0, 10, 0, 10)
+    progressIndicator.BackgroundTransparency = 1
+    progressIndicator.Parent = boostButton
+    
+    local progressCorner = Instance.new("UICorner")
+    progressCorner.CornerRadius = UDim.new(1, 0)
+    progressCorner.Parent = progressIndicator
+    
+    local progressStroke = Instance.new("UIStroke")
+progressStroke.Name="ProgressStroke"
+progressStroke.Color=Color3.fromRGB(255，255，255)
+progressStroke.Thickness=3
+progressStroke.Transparency=0.3
+progressStroke.Parent=progressIndicator
+    
+-- 速度指示文本
+本地speedtext=Instance.new("TextLabel")
+speedText.Name="speedtext"
+speedText.Size=UDim2.new(1，0，0，40)
+speedText.Position=UDim2.new(0，0，0，CONFIG.BUTTON_SIZE+5)
+speedText.BackgroundTransparency=1
+speedText.Text="0%"
+speedText.TextColor3=Color3.fromRGB(255，255，255)
+speedText.TextSize=16
+speedText.Font=枚举.Font.GothamBold
+speedText.Parent=buttonBackground
+    
+-- ========== 按钮拖动逻辑 ==========
+本地isDragging=false
+本地拖动开始位置，按钮开始位置
+    
+-- 开始拖动
+dragFrame.InputBegin：连接(函数(输入)
+如果input.UserInputType==枚举。UserInputType。MouseButton1或
+输入.用户输入类型==枚举.用户输入类型.触摸，然后
+isDragging=true
+dragStartPos=输入.位置
+buttonStartPos=buttonContainer.Pos
+            
+-- 视觉反馈
+dragFrame.BackgroundTransparency=0.7
+结束
+结束)
+    
+-- 拖动中
+UserInputService.InputChanged：连接(函数(输入)
+如果是拖动和(input.UserInputType==枚举.UserInputType.MouseMovement或
+输入。UserInputType==枚举。UserInputType。触摸)，然后
+本地增量=输入。 位置-拖动开始位置
+本地newpos=UDim2.new(
+buttonStartPos.X.Scale，
+buttonStartPos.X.Offset+delta.X，
+按钮开始Y位置刻度，
+按钮开始位置Y偏移+ΔY
+            )
+            
+-- 限制在屏幕内
+本地screensize=playerGui.AbsoluteSize
+本地buttonSize=buttonContainer.AbsoluteSize
+            
+局部超短线=0
+本地Maxx=screenSize.X-按钮大小.X
+局部Miny=0
+本地Maxy=screenSize.Y-按钮大小.Y
+            
+局部absX=buttonStartPos.X.Offset+delta.X
+局部Absy=buttonStartPos.Y.Offset+delta.Y
+            
+absX=math.clamp(absX，Minx，Maxx)
+Absy=math.clamp(Absy，Miny，maxY)
+            
+buttonContainer.位置=UDim2.新建(0，absX，0，Absy)
+结束
+结束)
+    
+-- 结束拖动
+UserInputService.InputEnded：连接(函数(输入)
+如果input.UserInputType==枚举。UserInputType。鼠标按钮1或
+输入.用户输入类型==枚举.用户输入类型.触摸，然后
+如果is拖动，则
+isDragging=false
+dragFrame.BackgroundTransparency=0.9
+                
+-- 保存位置
+VehicleSystem.ButtonPositions[player]=buttonContainer。职位
+结束
+结束
+结束)
+    
+-- ========== 加速按钮逻辑 ==========
+本地isButtonPressed=false
+本地pressStartTime=0
+    
+-- 按下按钮
+boostButton.InputBegin：连接(函数(输入)
+如果input.UserInputType==枚举。UserInputType。鼠标按钮1或
+输入.用户输入类型==枚举.用户输入类型.触摸，然后
+如果不是车辆系统.玩家[播放器].在车辆中，则返回结束
+            
+isButtonPressed=true
+pressStartTime=tick()
+车辆系统。players[player].ButtonPressed=true
+VehicleSystem.Players[player].IsBoosting=true
+            
+-- 视觉反馈
+boostButton.BroundColor3=config.active_COLOR
+buttonGlow.Color=config.active_COLOR
+buttonGlow.Thickness=5
+            
+-- 按钮缩放动画
+本地补间信息=TweenInfo.new(0.1，枚举.EasingStyle.Quad，枚举.EasingDirection.Out)
+本地补间=TweenService：创建(boostButto
